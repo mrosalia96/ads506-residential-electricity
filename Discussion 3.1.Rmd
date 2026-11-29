@@ -1,0 +1,130 @@
+---
+title: "Discussion 3.1"
+author: "Vince Garcia"
+format:
+    html:
+        toc: true
+    pdf:
+        geometry: "top=1in, bottom=1in, left=0.75in"
+        include-in-header:
+            text: |
+                % keep gt tables in the document flow, directly under their code
+                \usepackage{float}
+                \floatplacement{table}{H}
+                % keep each code block on one page (unbreakable minipage)
+                \usepackage{etoolbox}
+                \BeforeBeginEnvironment{Shaded}{\begin{minipage}{\linewidth}}
+                \AfterEndEnvironment{Shaded}{\end{minipage}}
+---
+
+##IMPORTS
+```{r}
+#| message: false
+#| warning: false
+library(tidyverse)
+library(fpp3)
+library(slider) #for rolling window functions
+library(gt)
+library(readr)
+library(dplyr)
+
+```
+
+
+##Load the data
+```{r}
+data <- read_csv("~/USD/Applied Time Series/Final Project/residential_electricity.csv")
+```
+##Convert to tsibble
+```{r}
+
+electric <- data |>
+  transmute(Month = yearmonth(date), Value = residential_million_kwh) |>
+  as_tsibble(index = Month)
+```
+##Train test split
+```{r}
+TR <- electric |>
+  filter(Month < yearmonth("2025 Jan"), Month > yearmonth("2010 Jan"))
+
+test <- electric |>
+  filter(Month >= yearmonth("2025 Jan"), Month <= yearmonth("2026 July"))
+```
+#TSLM
+```{r}
+TSLM_fit <- TR |>
+  model(tslm = TSLM(Value ~ trend() + season())) 
+
+report(TSLM_fit)
+```
+#TSLM - Fourier
+```{r}
+TSLMF_fit <- TR |>
+  model(tslmf = TSLM(Value ~ trend() + fourier(K = 2))) #try seasonally
+
+report(TSLMF_fit)
+```
+
+#Forecasting TSLM
+```{r}
+forecast_test <- TSLM_fit |>
+  forecast(new_data = test)
+
+acc_autoTSLM <- accuracy(forecast_test, test)
+
+print(acc_autoTSLM)
+```
+##Forecasting TSLM with fourier
+```{r}
+forecast_fourier <- TSLMF_fit |>
+  forecast(new_data = test)
+
+acc_fourier <- accuracy(forecast_fourier, test)
+
+print(acc_fourier)
+```
+
+
+#Decomposition
+
+```{r}
+decomp_fit <- electric |>
+  model(stl = STL(Value))
+
+components(decomp_fit) |>
+  autoplot()
+```
+
+```{r}
+fc_both <- bind_rows(forecast_test, forecast_fourier) |>
+  hilo(level = c(80, 95)) |>
+  unpack_hilo(c("80%", "95%")) |>
+  as_tibble()
+
+actual <- electric |>
+  filter(Month >= yearmonth("2020 Jan")) |>
+  as_tibble()
+
+ggplot() +
+  geom_line(data = actual, aes(x = Month, y = Value), colour = "black") +
+  geom_ribbon(data = fc_both, aes(x = Month, ymin = `95%_lower`, ymax = `95%_upper`, fill = .model), alpha = 0.15) +
+  geom_ribbon(data = fc_both, aes(x = Month, ymin = `80%_lower`, ymax = `80%_upper`, fill = .model), alpha = 0.3) +
+  geom_line(data = fc_both, aes(x = Month, y = .mean, colour = .model)) +
+  labs(
+    y = "Total Electricity Sales (Millions of Kilowatthours)",
+    title = "Forecasts vs. Actual",
+    subtitle = "Training: Jan 2010 to Jan 2025, holdout: Jan 2025 to Jul 2026"
+  )
+```
+```{r}
+forecast_two_models <- accuracy(bind_rows(forecast_test, forecast_fourier), test) |>
+  select( .model, RMSE, MAPE) |>
+  arrange( .model)
+
+print(forecast_two_models)
+
+```
+
+When you save the notebook, an HTML file containing the code and output will be saved alongside it (click the *Preview* button or press *Ctrl+Shift+K* to preview the HTML file).
+
+The preview shows you a rendered HTML copy of the contents of the editor. Consequently, unlike *Knit*, *Preview* does not run any R code chunks. Instead, the output of the chunk when it was last run in the editor is displayed.
