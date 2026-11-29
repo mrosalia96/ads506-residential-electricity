@@ -17,8 +17,15 @@ A copy of the monthly residential series is in `data/residential_electricity.csv
 | `date` | First day of the month |
 | `residential_million_kwh` | Residential electricity sales, million kWh |
 
-## Repository
+## Notebooks
+
+Every notebook is Jupyter, written in R with `fpp3`, and reads `data/residential_electricity.csv`. The forecasting notebooks use the same split: train January 2010 through July 2025, test August 2025 through July 2026.
 
 ```
+eda_residential_electricity.ipynb
+eda_report_checks.ipynb
+arima_residential_electricity.ipynb
+ets_residential_electricity.ipynb
+tslm_residential_electricity.ipynb
 data/residential_electricity.csv
 ```
